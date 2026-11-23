@@ -75,12 +75,6 @@ function saveLock(lock) {
   localStorage.setItem(LOCK_KEY, JSON.stringify(lock));
 }
 
-function clearLockForDevelopment() {
-  if (CONFIG.mode === "development") {
-    localStorage.removeItem(LOCK_KEY);
-  }
-}
-
 function render(html) {
   document.getElementById("app").innerHTML = html;
 }
@@ -123,82 +117,6 @@ function participantSequence(pid) {
 }
 
 
-function devMeta(state) {
-  if (CONFIG.mode !== "development") return "";
-  const assignment = ALLOCATIONS.get(state.pid);
-  const sequence = participantSequence(state.pid);
-  const current = sequence[state.currentIndex] || null;
-  return [
-    `PID: ${state.pid}`,
-    `Task order: ${assignment?.task_order_id || "n/a"}`,
-    `Key group: ${assignment?.key_group || "n/a"}`,
-    `VS target: ${assignment?.vs_target || "n/a"}`,
-    `VS block order: ${assignment?.vs_block_order || "n/a"}`,
-    `Current index: ${state.currentIndex}`,
-    `Current component: ${current?.id || "complete"}`,
-    `Expected return: ${state.expectedReturn || "none"}`,
-    `Completed: ${state.completed.join(", ") || "none"}`,
-    `Browser lock: ${JSON.stringify(getLock())}`
-  ].join("\n");
-}
-
-function devPanel(state) {
-  if (CONFIG.mode !== "development") return "";
-  return `
-    <section class="dev-panel">
-      <h2>Development controls</h2>
-      <div class="dev-grid">
-        <button type="button" id="dev-valid-return">Simulate expected return</button>
-        <button type="button" id="dev-wrong-return">Simulate wrong return</button>
-        <button type="button" id="dev-refresh">Reload page</button>
-        <button type="button" id="dev-reset" class="danger">Reset test session</button>
-      </div>
-      <div class="dev-meta">${devMeta(state)}</div>
-    </section>
-  `;
-}
-
-function bindDevPanel(state) {
-  if (CONFIG.mode !== "development") return;
-
-  const valid = document.getElementById("dev-valid-return");
-  if (valid) {
-    valid.addEventListener("click", () => {
-      const sequence = participantSequence(state.pid);
-      const current = sequence[state.currentIndex];
-      if (!current) return;
-      state.expectedReturn = current.id;
-      saveSession(state);
-      window.location.href = `index.html?return=${encodeURIComponent(current.id)}&participant=${encodeURIComponent(state.pid)}`;
-    });
-  }
-
-  const wrong = document.getElementById("dev-wrong-return");
-  if (wrong) {
-    wrong.addEventListener("click", () => {
-      const sequence = participantSequence(state.pid);
-      const current = sequence[state.currentIndex];
-      if (!current) return;
-      state.expectedReturn = current.id;
-      saveSession(state);
-      const wrongId = current.id === "pro_anti" ? "visual_search" : "pro_anti";
-      window.location.href = `index.html?return=${encodeURIComponent(wrongId)}&participant=${encodeURIComponent(state.pid)}`;
-    });
-  }
-
-  const refresh = document.getElementById("dev-refresh");
-  if (refresh) refresh.addEventListener("click", () => window.location.reload());
-
-  const reset = document.getElementById("dev-reset");
-  if (reset) {
-    reset.addEventListener("click", () => {
-      sessionStorage.removeItem(SESSION_KEY);
-      clearLockForDevelopment();
-      window.location.href = "index.html";
-    });
-  }
-}
-
 function renderLogin(error = "") {
   render(`
     <h1>${CONFIG.study_title}</h1>
@@ -214,7 +132,7 @@ function renderLogin(error = "") {
       <button type="submit">Continue</button>
     </form>
     <p class="muted">Enter the codes exactly as they were provided to you.</p>
-    ${CONFIG.mode === "development" ? '<div class="dev">Development mode. Participant-facing release is not yet active.</div>' : ""}
+
   `);
 
   document.getElementById("login-form").addEventListener("submit", handleLogin);
@@ -295,10 +213,8 @@ function renderBeforeBegin(state) {
 
     <button id="acknowledge">I understand — begin study</button>
     <p class="muted">Participant code: ${state.pid}</p>
-    ${devPanel(state)}
-  `);
 
-  bindDevPanel(state);
+  `);
 
   document.getElementById("acknowledge").addEventListener("click", () => {
     state.rulesAcknowledged = true;
@@ -345,12 +261,11 @@ function renderCurrent(state) {
     ${previousCompleted}
     <p>Continue when you are ready. The next part of the study will open from this page.</p>
     <button id="launch">Start ${component.kind === "task" ? `Activity ${number}` : "this part"}</button>
-    ${CONFIG.mode === "development" ? '<div class="dev">Development mode: this opens a dummy component page.</div>' : ""}
-    ${devPanel(state)}
+
   `);
 
   document.getElementById("launch").addEventListener("click", () => launchComponent(state, component));
-  bindDevPanel(state);
+
 }
 
 function controllerReturnUrl(componentId, pid) {
@@ -370,6 +285,11 @@ function launchComponent(state, component) {
   saveSession(state);
 
   const external = new URL(component.url, window.location.href);
+  if (component.kind === "task") {
+    for (const [key, value] of Object.entries(CONFIG.task_launch_parameters || {})) {
+      external.searchParams.set(key, String(value));
+    }
+  }
   external.searchParams.set(CONFIG.participant_query_parameter, state.pid);
   external.searchParams.set(
     CONFIG.return_url_query_parameter || "return_url",
@@ -448,10 +368,9 @@ function renderComplete(state) {
     <div class="notice"><strong>You have completed all parts of the study.</strong></div>
     <p>Thank you. You may now close this browser tab.</p>
     <p class="muted">Participant code: ${state.pid}</p>
-    ${CONFIG.mode === "development" ? '<div class="dev">Development completion only. No real task data were collected.</div>' : ""}
-    ${devPanel(state)}
+
   `);
-  bindDevPanel(state);
+
 }
 
 function cleanReturnQuery() {
@@ -491,6 +410,10 @@ async function boot() {
     const configResponse = await fetch("config.json", { cache: "no-store" });
     if (!configResponse.ok) throw new Error("Could not load config.json");
     CONFIG = await configResponse.json();
+    if (CONFIG.mode === "closed") {
+      render("<h1>Study unavailable</h1><p>The study is currently closed.</p>");
+      return;
+    }
 
     const [csvText, verifierResponse, taskOrderResponse] = await Promise.all([
       loadText("participant_counterbalance_lookup.csv"),

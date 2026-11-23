@@ -1,6 +1,6 @@
 {
   "study_title": "Online Study",
-  "mode": "development",
+  "mode": "study",
   "verification_file": "uid_verifiers_PROD.json",
   "task_order_file": "task_orders.json",
   "questionnaires": [
@@ -20,19 +20,19 @@
   "tasks": {
     "Pro/Anti-saccade": {
       "id": "pro_anti",
-      "url": "https://run.pavlovia.org/ushukla/APS/"
+      "url": "https://run.pavlovia.org/ushukla/Pro_Anti/"
     },
     "Verbal N-back": {
       "id": "verbal_nback",
-      "url": "dummy.html?component=verbal_nback"
+      "url": "https://run.pavlovia.org/ushukla/Verbal_NBack/"
     },
     "Visuospatial N-back": {
       "id": "visuospatial_nback",
-      "url": "https://run.pavlovia.org/ushukla/NBS/"
+      "url": "https://run.pavlovia.org/ushukla/Visuospatial_NBack/"
     },
     "Visual Search": {
       "id": "visual_search",
-      "url": "https://run.pavlovia.org/ushukla/FCS/"
+      "url": "https://run.pavlovia.org/ushukla/Visual_Search/"
     }
   },
   "participant_query_parameter": "participant",
@@ -44,5 +44,9 @@
       "participant"
     ],
     "note": "External components must return to the controller using the supplied return_url."
+  },
+  "task_launch_parameters": {
+    "Session": "001",
+    "Code": ""
   }
 }
